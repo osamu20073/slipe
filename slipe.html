@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <title>SLIPE スライプ</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+      background: #f0ede8;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding: 16px 12px 24px;
+    }
+
+    h1 {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: #1a1a1a;
+      text-align: center;
+      margin-bottom: 2px;
+    }
+    #subtitle {
+      font-size: 12px;
+      color: #999;
+      text-align: center;
+      margin-bottom: 14px;
+    }
+
+    /* score row */
+    #score-row {
+      display: flex;
+      gap: 8px;
+      width: 100%;
+      max-width: 360px;
+      margin-bottom: 12px;
+    }
+    .sc { flex:1; border-radius:12px; padding:8px 6px; text-align:center; }
+    .sc .sc-l { font-size:11px; margin-bottom:2px; }
+    .sc .sc-v { font-size:22px; font-weight:700; }
+    .sc-red  { background:#fde8e8; color:#b83232; }
+    .sc-draw { background:#f1efe8; color:#5f5e5a; }
+    .sc-blue { background:#e8effe; color:#2e5cb8; }
+
+    /* status */
+    #status-bar {
+      width:100%; max-width:360px;
+      text-align:center;
+      min-height:52px;
+      margin-bottom:10px;
+    }
+    #turn-label { font-size:12px; color:#999; margin-bottom:3px; }
+    #status-msg { font-size:18px; font-weight:700; }
+    #hint       { font-size:12px; color:#aaa; margin-top:4px; min-height:16px; }
+
+    /* board wrapper */
+    #board-wrap {
+      position: relative;
+      width: 100%;
+      max-width: 360px;
+    }
+
+    /* grid */
+    #grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 5px;
+      width: 100%;
+    }
+
+    .cell {
+      aspect-ratio: 1;
+      border-radius: 10px;
+      background: #e0d9ce;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      position: relative;
+      transition: background 0.12s, transform 0.1s;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    .cell:active { transform: scale(0.93); }
+
+    /* center goal cell */
+    .cell.goal { background: #c8b89a; }
+    .cell.goal::after {
+      content: '';
+      position: absolute;
+      width: 30%;
+      height: 30%;
+      border-radius: 50%;
+      border: 2px dashed #8a7060;
+    }
+
+    /* highlight: selectable */
+    .cell.selectable { background: #d4cfbe; cursor: pointer; }
+    .cell.selectable:hover { background: #c5bfad; }
+
+    /* highlight: moveable target */
+    .cell.target {
+      background: #d8eac8;
+      cursor: pointer;
+    }
+    .cell.target:hover { background: #c4dab0; }
+    .cell.target.goal-target { background: #b8daa0; }
+
+    /* pieces */
+    .piece {
+      width: 72%;
+      height: 72%;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0;
+      border: 2.5px solid transparent;
+      transition: transform 0.15s;
+      position: relative;
+      z-index: 1;
+    }
+    .piece.red  { background: #e05050; border-color: #b83030; color: #fff; }
+    .piece.blue { background: #4070d8; border-color: #2850a8; color: #fff; }
+    .piece.red.king  { border-color: #ffcc00; border-width: 3px; box-shadow: 0 0 0 1px #ffcc00; }
+    .piece.blue.king { border-color: #ffcc00; border-width: 3px; box-shadow: 0 0 0 1px #ffcc00; }
+
+    /* selected piece glow */
+    .cell.selected .piece { transform: scale(1.12); }
+    .cell.selected { background: #ffe8a0 !important; border-radius: 10px; }
+
+    /* win animation */
+    .piece.win-glow { animation: winpulse 0.5s ease-in-out 4; }
+    @keyframes winpulse {
+      0%,100% { transform: scale(1); }
+      50%      { transform: scale(1.2); }
+    }
+
+    /* slide arrow overlay */
+    #arrows { position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none; }
+
+    /* buttons */
+    #btn-row {
+      display:flex; gap:8px;
+      width:100%; max-width:360px;
+      margin-top:12px;
+    }
+    .btn {
+      flex:1; padding:12px 8px;
+      border-radius:12px; font-size:14px; font-weight:600;
+      border:1.5px solid #ccc; background:#fff; color:#1a1a1a;
+      cursor:pointer; transition: background 0.12s;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .btn:active { background:#eee; }
+    .btn.primary { background:#1a1a1a; color:#fff; border-color:#1a1a1a; }
+    .btn.primary:active { background:#333; }
+
+    /* rule modal */
+    #modal-bg {
+      display:none;
+      position:fixed; inset:0;
+      background:rgba(0,0,0,0.45);
+      z-index:100;
+      align-items:center; justify-content:center;
+      padding:16px;
+    }
+    #modal-bg.open { display:flex; }
+    #modal {
+      background:#fff; border-radius:18px;
+      padding:20px 18px;
+      width:100%; max-width:340px;
+      max-height:80vh; overflow-y:auto;
+    }
+    #modal h2 { font-size:17px; font-weight:700; margin-bottom:12px; }
+    #modal p, #modal li { font-size:14px; line-height:1.65; color:#333; margin-bottom:8px; }
+    #modal ul { padding-left:18px; margin-bottom:8px; }
+    #modal .close-btn {
+      margin-top:14px; width:100%; padding:11px;
+      border-radius:10px; font-size:14px; font-weight:600;
+      background:#1a1a1a; color:#fff; border:none; cursor:pointer;
+    }
+
+    /* footer */
+    #footer { font-size:11px; color:#bbb; margin-top:16px; text-align:center; }
+
+    /* legend */
+    #legend {
+      display:flex; gap:12px; align-items:center;
+      margin-bottom:10px; font-size:12px; color:#888;
+    }
+    .leg { display:flex; align-items:center; gap:5px; }
+    .leg-dot {
+      width:14px; height:14px; border-radius:50%;
+      border:2px solid transparent;
+    }
+    .leg-dot.red  { background:#e05050; border-color:#b83030; }
+    .leg-dot.blue { background:#4070d8; border-color:#2850a8; }
+    .leg-dot.king { border-color:#ffcc00; box-shadow:0 0 0 1px #ffcc00; }
+  </style>
+</head>
+<body>
+
+<h1>SLIPE <span style="font-size:14px;font-weight:400;color:#999;">スライプ</span></h1>
+<p id="subtitle">親コマを中央へ導け！</p>
+
+<div id="score-row">
+  <div class="sc sc-red"> <div class="sc-l">🔴 の勝ち</div><div class="sc-v" id="sc-r">0</div></div>
+  <div class="sc sc-draw"><div class="sc-l">対戦数</div>   <div class="sc-v" id="sc-d">0</div></div>
+  <div class="sc sc-blue"><div class="sc-l">🔵 の勝ち</div><div class="sc-v" id="sc-b">0</div></div>
+</div>
+
+<div id="status-bar">
+  <div id="turn-label"></div>
+  <div id="status-msg"></div>
+  <div id="hint"></div>
+</div>
+
+<div id="legend">
+  <div class="leg"><div class="leg-dot red"></div>赤コマ</div>
+  <div class="leg"><div class="leg-dot blue"></div>青コマ</div>
+  <div class="leg"><div class="leg-dot red king"></div>親コマ（金枠）</div>
+</div>
+
+<div id="board-wrap">
+  <div id="grid"></div>
+  <svg id="arrows" xmlns="http://www.w3.org/2000/svg"></svg>
+</div>
+
+<div id="btn-row">
+  <button class="btn" onclick="showRules()">ルール</button>
+  <button class="btn primary" onclick="resetGame(true)">もう一度</button>
+</div>
+
+<p id="footer">SLIPE — 2人専用アブストラクトゲーム</p>
+
+<!-- Rules Modal -->
+<div id="modal-bg">
+  <div id="modal">
+    <h2>📖 スライプ ルール</h2>
+    <p><strong>勝利条件</strong></p>
+    <p>自分の<strong>親コマ（金枠）</strong>を盤の<strong>中央マス</strong>に止めたプレイヤーの勝ち！</p>
+    <p><strong>コマの動かし方</strong></p>
+    <ul>
+      <li>手番のプレイヤーは、自分のコマを1つ選んで動かします。</li>
+      <li>コマは<strong>縦か横</strong>に一直線に移動します。</li>
+      <li><strong>盤の端</strong>か<strong>別のコマ</strong>（味方・敵どちらでも）にぶつかるまで止まれません。</li>
+      <li>途中では止められません。</li>
+    </ul>
+    <p><strong>中央マスの特別ルール</strong></p>
+    <ul>
+      <li>中央マスには<strong>親コマしか止まれません</strong>。</li>
+      <li>通常のコマは中央マスを通過してその先へ進みます。</li>
+    </ul>
+    <p><strong>操作方法</strong></p>
+    <ul>
+      <li>動かしたい自分のコマをタップ → 緑色の移動先が表示される → 移動先をタップ</li>
+    </ul>
+    <button class="close-btn" onclick="closeRules()">閉じる</button>
+  </div>
+</div>
+
+<script>
+const ROWS = 5, COLS = 5;
+const CENTER = 12; // index of center cell (2,2)
+
+// board[i] = null | { player:'red'|'blue', king:boolean }
+let board = [];
+let turn = 'red';
+let selected = null;
+let moveTargets = [];
+let gameOver = false;
+let scores = { red:0, blue:0, games:0 };
+
+// ---- Initial placement ----
+// Photo shows: red pieces in left column (col 0), blue in right column (col 4)
+// King = middle row (row 2) for each
+function initBoard() {
+  board = Array(25).fill(null);
+  // Red: col 0, rows 0-4; king at row 2
+  for (let r = 0; r < 5; r++) {
+    board[r * 5 + 0] = { player: 'red',  king: r === 2 };
+  }
+  // Blue: col 4, rows 0-4; king at row 2
+  for (let r = 0; r < 5; r++) {
+    board[r * 5 + 4] = { player: 'blue', king: r === 2 };
+  }
+}
+
+function idx(r, c) { return r * COLS + c; }
+function pos(i)    { return { r: Math.floor(i / COLS), c: i % COLS }; }
+
+// Compute valid landing squares for piece at index `from`
+function getMoveTargets(from) {
+  const { r: fr, c: fc } = pos(from);
+  const piece = board[from];
+  const dirs = [[-1,0],[1,0],[0,-1],[0,1]];
+  const targets = [];
+
+  for (const [dr, dc] of dirs) {
+    let r = fr + dr, c = fc + dc;
+    let last = null;
+    while (r >= 0 && r < ROWS && c >= 0 && c < COLS) {
+      const ni = idx(r, c);
+      if (board[ni] !== null) {
+        // Hit another piece — stop before it
+        if (last !== null) targets.push(last);
+        last = null;
+        break;
+      }
+      // Special rule: non-king cannot stop at center (idx 12)
+      if (ni === CENTER && !piece.king) {
+        // Cannot land here — but can "pass through" to next check
+        // Actually pieces cannot stop at center if not king.
+        // They must keep going PAST center... but they always stop at first obstacle.
+        // So if the first open cell IS center and piece is not king, skip and continue.
+        r += dr; c += dc;
+        continue;
+      }
+      last = ni;
+      r += dr; c += dc;
+    }
+    // Hit wall — last valid cell is `last`
+    if (last !== null) targets.push(last);
+  }
+  return targets;
+}
+
+// ---- Rendering ----
+function renderBoard() {
+  const grid = document.getElementById('grid');
+  grid.innerHTML = '';
+  for (let i = 0; i < 25; i++) {
+    const cell = document.createElement('div');
+    cell.className = 'cell' + (i === CENTER ? ' goal' : '');
+    if (selected === i) cell.classList.add('selected');
+    if (moveTargets.includes(i)) {
+      cell.classList.add('target');
+      if (i === CENTER) cell.classList.add('goal-target');
+    }
+    if (!gameOver && selected === null && board[i] && board[i].player === turn) {
+      cell.classList.add('selectable');
+    }
+
+    const p = board[i];
+    if (p) {
+      const dot = document.createElement('div');
+      dot.className = 'piece ' + p.player + (p.king ? ' king' : '');
+      dot.textContent = p.king ? '★' : '';
+      cell.appendChild(dot);
+    }
+
+    cell.addEventListener('click', () => handleClick(i));
+    grid.appendChild(cell);
+  }
+}
+
+function renderStatus() {
+  const msg   = document.getElementById('status-msg');
+  const label = document.getElementById('turn-label');
+  const hint  = document.getElementById('hint');
+
+  document.getElementById('sc-r').textContent = scores.red;
+  document.getElementById('sc-b').textContent = scores.blue;
+  document.getElementById('sc-d').textContent = scores.games;
+
+  if (gameOver) {
+    hint.textContent = '';
+    return;
+  }
+
+  label.textContent = 'どちらのターン？';
+  if (turn === 'red') {
+    msg.style.color   = '#b83232';
+    msg.textContent   = '🔴 赤のターン';
+  } else {
+    msg.style.color   = '#2e5cb8';
+    msg.textContent   = '🔵 青のターン';
+  }
+
+  if (selected !== null) {
+    hint.textContent = '移動先（緑）をタップ';
+  } else {
+    hint.textContent = '動かすコマをタップ';
+  }
+}
+
+// ---- Interaction ----
+function handleClick(i) {
+  if (gameOver) return;
+  const p = board[i];
+
+  // Tap on own piece → select
+  if (p && p.player === turn) {
+    selected = i;
+    moveTargets = getMoveTargets(i);
+    renderBoard();
+    renderStatus();
+    return;
+  }
+
+  // Tap on move target → move
+  if (selected !== null && moveTargets.includes(i)) {
+    doMove(selected, i);
+    return;
+  }
+
+  // Tap elsewhere → deselect
+  selected = null;
+  moveTargets = [];
+  renderBoard();
+  renderStatus();
+}
+
+function doMove(from, to) {
+  const piece = board[from];
+  board[from] = null;
+  board[to]   = piece;
+  selected    = null;
+  moveTargets = [];
+
+  // Win check
+  if (to === CENTER && piece.king) {
+    gameOver = true;
+    scores[piece.player]++;
+    scores.games++;
+    renderBoard();
+    showWin(piece.player, to);
+    return;
+  }
+
+  turn = (turn === 'red') ? 'blue' : 'red';
+  renderBoard();
+  renderStatus();
+}
+
+function showWin(player, winCell) {
+  const label = document.getElementById('turn-label');
+  const msg   = document.getElementById('status-msg');
+  const hint  = document.getElementById('hint');
+
+  label.textContent = '🎉 ゲーム終了！';
+  if (player === 'red') {
+    msg.style.color = '#b83232';
+    msg.textContent = '🔴 赤の勝ち！';
+  } else {
+    msg.style.color = '#2e5cb8';
+    msg.textContent = '🔵 青の勝ち！';
+  }
+  hint.textContent = '「もう一度」で次の対戦へ';
+
+  // Animate win piece
+  const cells = document.querySelectorAll('.cell');
+  const dot   = cells[winCell] && cells[winCell].querySelector('.piece');
+  if (dot) dot.classList.add('win-glow');
+}
+
+// ---- Reset ----
+function resetGame(keepScores) {
+  if (!keepScores) scores = { red:0, blue:0, games:0 };
+  turn     = 'red';
+  selected = null;
+  moveTargets = [];
+  gameOver = false;
+  initBoard();
+  renderBoard();
+  renderStatus();
+}
+
+// ---- Rules modal ----
+function showRules()  { document.getElementById('modal-bg').classList.add('open'); }
+function closeRules() { document.getElementById('modal-bg').classList.remove('open'); }
+document.getElementById('modal-bg').addEventListener('click', function(e) {
+  if (e.target === this) closeRules();
+});
+
+// ---- Boot ----
+resetGame(false);
+</script>
+</body>
+</html>
